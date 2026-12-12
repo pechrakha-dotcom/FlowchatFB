@@ -23,13 +23,20 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Generate missing keystore and Firebase strings
+      - name: Restore debug keystore and verify Firebase config
         run: |
           if [ ! -f debug.keystore ]; then
-            keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            if [ -f debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            fi
           fi
-          mkdir -p app/src/main/res/values
-          cat << 'EOF' > app/src/main/res/values/firebase_fallback.xml
+          if [ -f app/google-services.json ]; then
+            rm -f app/src/main/res/values/firebase_fallback.xml
+          else
+            mkdir -p app/src/main/res/values
+            cat << 'EOF' > app/src/main/res/values/firebase_fallback.xml
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
               <string name="default_web_client_id" translatable="false">000000000000-placeholder.apps.googleusercontent.com</string>
@@ -37,9 +44,10 @@ jobs:
               <string name="gcm_defaultSenderId" translatable="false">000000000000</string>
               <string name="google_api_key" translatable="false">AIzaSyDummyKeyForBuildOnly00000000000</string>
               <string name="google_crash_reporting_api_key" translatable="false">AIzaSyDummyKeyForBuildOnly00000000000</string>
-              <string name="project_id" translatable="false">nurse-test-placeholder</string>
+              <string name="project_id" translatable="false">placeholder-project</string>
           </resources>
           EOF
+          fi
       - name: Build Debug APK
         run: gradle assembleDebug
 
