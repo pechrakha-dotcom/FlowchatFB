@@ -1,0 +1,50 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Generate missing keystore and Firebase strings
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          mkdir -p app/src/main/res/values
+          cat << 'EOF' > app/src/main/res/values/firebase_fallback.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="default_web_client_id" translatable="false">000000000000-placeholder.apps.googleusercontent.com</string>
+              <string name="google_app_id" translatable="false">1:000000000000:android:0000000000000000</string>
+              <string name="gcm_defaultSenderId" translatable="false">000000000000</string>
+              <string name="google_api_key" translatable="false">AIzaSyDummyKeyForBuildOnly00000000000</string>
+              <string name="google_crash_reporting_api_key" translatable="false">AIzaSyDummyKeyForBuildOnly00000000000</string>
+              <string name="project_id" translatable="false">nurse-test-placeholder</string>
+          </resources>
+          EOF
+      - name: Build Debug APK
+        run: gradle assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: flow-chat-apk
+          path: app/build/outputs/apk/debug/*.apk
