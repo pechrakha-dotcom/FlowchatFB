@@ -1,0 +1,6 @@
+{
+  "name": "FlowChat",
+  "description": "Chat marketing automation platform with visual flow builder, live chat inbox, CRM contacts, broadcasts, and AI assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,232 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all unmatched paths by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED PRIMITIVES ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidChannel(channel) {
+      return channel is string && channel in ['MESSENGER', 'INSTAGRAM', 'TELEGRAM', 'WHATSAPP', 'SMS', 'OMNICHANNEL'];
+    }
+
+    function isValidContactChannel(channel) {
+      return channel is string && channel in ['MESSENGER', 'INSTAGRAM', 'TELEGRAM', 'WHATSAPP', 'SMS'];
+    }
+
+    function isValidTriggerType(triggerType) {
+      return triggerType is string && triggerType in ['KEYWORD', 'IG_COMMENT', 'STORY_MENTION', 'WELCOME', 'LINK_CLICK'];
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidUserWorkspace(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.workspaceName is string && data.workspaceName.size() >= 1 && data.workspaceName.size() <= 80 &&
+             data.channels is list && data.channels.size() <= 6 &&
+             (data.channels.size() == 0 || data.channels[0] is string) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAutomationFlow(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             isValidChannel(data.channel) &&
+             isValidTriggerType(data.triggerType) &&
+             data.triggerKeyword is string && data.triggerKeyword.size() <= 100 &&
+             data.active is bool &&
+             data.runsCount is int && data.runsCount >= 0 && data.runsCount <= 100000000 &&
+             data.ctrPercent is int && data.ctrPercent >= 0 && data.ctrPercent <= 100 &&
+             data.steps is list && data.steps.size() <= 25 &&
+             (data.steps.size() == 0 || data.steps[0] is map) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidContact(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.handle is string && data.handle.size() >= 1 && data.handle.size() <= 80 &&
+             isValidContactChannel(data.channel) &&
+             data.subscribed is bool &&
+             data.automationPaused is bool &&
+             data.conversationStatus is string && data.conversationStatus in ['OPEN', 'CLOSED'] &&
+             data.tags is list && data.tags.size() <= 10 &&
+             (data.tags.size() == 0 || data.tags[0] is string) &&
+             data.notes is string && data.notes.size() <= 1000 &&
+             data.lastMessage is string && data.lastMessage.size() <= 500 &&
+             data.unreadCount is int && data.unreadCount >= 0 && data.unreadCount <= 100000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidChatMessage(data, contactId) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.contactId is string && data.contactId == contactId &&
+             data.senderType is string && data.senderType in ['CUSTOMER', 'AGENT', 'BOT'] &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 2000 &&
+             (!('flowName' in data) || data.flowName == null || (data.flowName is string && data.flowName.size() <= 100)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidBroadcastCampaign(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             isValidChannel(data.channel) &&
+             data.targetTag is string && data.targetTag.size() <= 60 &&
+             data.messageBody is string && data.messageBody.size() >= 1 && data.messageBody.size() <= 2000 &&
+             data.status is string && data.status in ['DRAFT', 'SENT'] &&
+             data.recipientCount is int && data.recipientCount >= 0 && data.recipientCount <= 10000000 &&
+             data.openRatePercent is int && data.openRatePercent >= 0 && data.openRatePercent <= 100 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- COLLECTION RULES ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'workspaceName', 'channels', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'workspaceName', 'channels', 'createdAt', 'updatedAt']) &&
+                       isValidUserWorkspace(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserWorkspace(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'workspaceName', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['channels', 'updatedAt']) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'workspaceName', 'channels', 'updatedAt'])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Visual Automation Flows
+      match /flows/{flowId} {
+        allow get: if isOwner(userId) && isValidId(flowId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(flowId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'channel', 'triggerType', 'triggerKeyword', 'active', 'runsCount', 'ctrPercent', 'steps', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'channel', 'triggerType', 'triggerKeyword', 'active', 'runsCount', 'ctrPercent', 'steps', 'createdAt', 'updatedAt']) &&
+                         isValidAutomationFlow(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(flowId) &&
+                         isValidAutomationFlow(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt && (
+                           // Action: Toggle active status
+                           incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt']) ||
+                           // Action: Record flow execution metrics
+                           incoming().diff(existing()).affectedKeys().hasOnly(['runsCount', 'ctrPercent', 'updatedAt']) ||
+                           // Action: Edit flow definition & steps
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'channel', 'triggerType', 'triggerKeyword', 'active', 'steps', 'updatedAt'])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(flowId);
+      }
+
+      // CRM Contacts & Live Chat Threads
+      match /contacts/{contactId} {
+        allow get: if isOwner(userId) && isValidId(contactId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(contactId) &&
+                         incoming().keys().hasAll(['userId', 'name', 'handle', 'channel', 'subscribed', 'automationPaused', 'conversationStatus', 'tags', 'notes', 'lastMessage', 'unreadCount', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'handle', 'channel', 'subscribed', 'automationPaused', 'conversationStatus', 'tags', 'notes', 'lastMessage', 'unreadCount', 'createdAt', 'updatedAt']) &&
+                         isValidContact(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(contactId) &&
+                         isValidContact(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt && (
+                           // Action: Edit contact profile & CRM tags/notes
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'handle', 'channel', 'subscribed', 'tags', 'notes', 'updatedAt']) ||
+                           // Action: Toggle bot automation handoff or ticket status
+                           incoming().diff(existing()).affectedKeys().hasOnly(['automationPaused', 'conversationStatus', 'unreadCount', 'updatedAt']) ||
+                           // Action: Update last message preview, tags, and unread counter on message send
+                           incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'unreadCount', 'conversationStatus', 'tags', 'updatedAt'])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(contactId);
+
+        // Live Chat Messages subcollection
+        match /messages/{messageId} {
+          allow get: if isOwner(userId) && isValidId(contactId) && isValidId(messageId);
+          allow list: if isOwner(userId) && isValidId(contactId);
+
+          allow create: if isOwner(userId) &&
+                           isValidId(contactId) &&
+                           isValidId(messageId) &&
+                           incoming().keys().hasAll(['userId', 'contactId', 'senderType', 'text', 'createdAt']) &&
+                           incoming().keys().hasOnly(['userId', 'contactId', 'senderType', 'text', 'flowName', 'createdAt']) &&
+                           isValidChatMessage(incoming(), contactId) &&
+                           exists(/databases/$(database)/documents/users/$(userId)/contacts/$(contactId));
+
+          allow update: if false;
+          allow delete: if isOwner(userId) && isValidId(contactId) && isValidId(messageId);
+        }
+      }
+
+      // Broadcast Campaigns
+      match /broadcasts/{broadcastId} {
+        allow get: if isOwner(userId) && isValidId(broadcastId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(broadcastId) &&
+                         incoming().keys().hasAll(['userId', 'title', 'channel', 'targetTag', 'messageBody', 'status', 'recipientCount', 'openRatePercent', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'channel', 'targetTag', 'messageBody', 'status', 'recipientCount', 'openRatePercent', 'createdAt', 'updatedAt']) &&
+                         isValidBroadcastCampaign(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(broadcastId) &&
+                         isValidBroadcastCampaign(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         existing().status != 'SENT' && (
+                           // Action: Edit draft campaign
+                           (incoming().status == 'DRAFT' &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'channel', 'targetTag', 'messageBody', 'recipientCount', 'updatedAt'])) ||
+                           // Action: Publish / Send draft campaign (terminal state transition)
+                           (incoming().status == 'SENT' &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'recipientCount', 'openRatePercent', 'updatedAt']))
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(broadcastId);
+      }
+    }
+  }
+}

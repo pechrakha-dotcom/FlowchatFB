@@ -1,0 +1,303 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "User workspace configuration and connected messaging channels for FlowChat.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Owner display name."
+        },
+        "workspaceName": {
+          "type": "string",
+          "description": "Name of the chat automation workspace."
+        },
+        "channels": {
+          "type": "array",
+          "description": "Connected channel codes (MESSENGER, INSTAGRAM, TELEGRAM, WHATSAPP, SMS), max 6."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "displayName", "workspaceName", "channels", "createdAt", "updatedAt"]
+    },
+    "AutomationFlow": {
+      "title": "AutomationFlow",
+      "description": "Visual chat automation workflow with trigger and ordered action/message/AI steps.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Automation flow title."
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["MESSENGER", "INSTAGRAM", "TELEGRAM", "WHATSAPP", "SMS", "OMNICHANNEL"],
+          "description": "Target messaging channel."
+        },
+        "triggerType": {
+          "type": "string",
+          "enum": ["KEYWORD", "IG_COMMENT", "STORY_MENTION", "WELCOME", "LINK_CLICK"],
+          "description": "Event trigger that launches the flow."
+        },
+        "triggerKeyword": {
+          "type": "string",
+          "description": "Keyword or trigger match phrase."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the automation is currently live."
+        },
+        "runsCount": {
+          "type": "integer",
+          "description": "Total number of times the flow has executed."
+        },
+        "ctrPercent": {
+          "type": "integer",
+          "description": "Click-through or completion percentage (0-100)."
+        },
+        "steps": {
+          "type": "array",
+          "description": "Ordered list of up to 25 flow step maps (id, type, title, content, actionValue)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "channel",
+        "triggerType",
+        "triggerKeyword",
+        "active",
+        "runsCount",
+        "ctrPercent",
+        "steps",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Contact": {
+      "title": "Contact",
+      "description": "Audience CRM contact and live chat conversation metadata.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Contact full name."
+        },
+        "handle": {
+          "type": "string",
+          "description": "Social handle, username, or phone number."
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["MESSENGER", "INSTAGRAM", "TELEGRAM", "WHATSAPP", "SMS"],
+          "description": "Primary messaging channel for this contact."
+        },
+        "subscribed": {
+          "type": "boolean",
+          "description": "Opt-in marketing subscription status."
+        },
+        "automationPaused": {
+          "type": "boolean",
+          "description": "Whether bot automation is paused for human live chat takeover."
+        },
+        "conversationStatus": {
+          "type": "string",
+          "enum": ["OPEN", "CLOSED"],
+          "description": "Live chat inbox ticket status."
+        },
+        "tags": {
+          "type": "array",
+          "description": "Bounded list of up to 10 audience segmentation tags."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Internal CRM notes."
+        },
+        "lastMessage": {
+          "type": "string",
+          "description": "Preview of the most recent live chat message."
+        },
+        "unreadCount": {
+          "type": "integer",
+          "description": "Number of unread incoming messages."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "handle",
+        "channel",
+        "subscribed",
+        "automationPaused",
+        "conversationStatus",
+        "tags",
+        "notes",
+        "lastMessage",
+        "unreadCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual message inside a contact's live chat thread.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "contactId": {
+          "type": "string",
+          "description": "Parent contact document ID."
+        },
+        "senderType": {
+          "type": "string",
+          "enum": ["CUSTOMER", "AGENT", "BOT"],
+          "description": "Origin of the message."
+        },
+        "text": {
+          "type": "string",
+          "description": "Message text body."
+        },
+        "flowName": {
+          "type": "string",
+          "description": "Optional name of the automation flow that generated this message."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "contactId", "senderType", "text", "createdAt"]
+    },
+    "BroadcastCampaign": {
+      "title": "BroadcastCampaign",
+      "description": "Bulk broadcast message campaign sent to segmented contacts.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Campaign title."
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["MESSENGER", "INSTAGRAM", "TELEGRAM", "WHATSAPP", "SMS", "OMNICHANNEL"],
+          "description": "Target broadcast channel."
+        },
+        "targetTag": {
+          "type": "string",
+          "description": "Optional segment tag filter (empty means all subscribed contacts)."
+        },
+        "messageBody": {
+          "type": "string",
+          "description": "Broadcast message body content."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["DRAFT", "SENT"],
+          "description": "Campaign delivery status (SENT is terminal)."
+        },
+        "recipientCount": {
+          "type": "integer",
+          "description": "Number of contacts targeted or reached."
+        },
+        "openRatePercent": {
+          "type": "integer",
+          "description": "Measured open rate percentage (0-100)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "channel",
+        "targetTag",
+        "messageBody",
+        "status",
+        "recipientCount",
+        "openRatePercent",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Authenticated user's FlowChat workspace settings and connected channels."
+    },
+    "/users/{userId}/flows/{flowId}": {
+      "schema": { "$ref": "#/entities/AutomationFlow" },
+      "description": "User's visual chat automation flows."
+    },
+    "/users/{userId}/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/Contact" },
+      "description": "User's CRM contacts and live chat conversations."
+    },
+    "/users/{userId}/contacts/{contactId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Live chat messages for a specific contact."
+    },
+    "/users/{userId}/broadcasts/{broadcastId}": {
+      "schema": { "$ref": "#/entities/BroadcastCampaign" },
+      "description": "User's broadcast marketing campaigns."
+    }
+  }
+}
