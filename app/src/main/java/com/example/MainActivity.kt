@@ -6,9 +6,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
@@ -25,9 +27,9 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
@@ -39,6 +41,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -362,14 +365,44 @@ private fun AuthenticatedStudioApp(
                         contentAlignment = Alignment.TopCenter
                     ) {
                         Box(modifier = Modifier.widthIn(max = 860.dp).fillMaxSize()) {
-                            val isInitialLoading =
-                                flowsState is UiState.Loading && contactsState is UiState.Loading
-                            if (isInitialLoading) {
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator()
+                            val isSyncing =
+                                flowsState is UiState.Loading || contactsState is UiState.Loading
+                            val syncError = listOf(workspaceState, flowsState, contactsState, broadcastsState)
+                                .filterIsInstance<UiState.Error>()
+                                .firstOrNull()
+                                ?.message
+
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                if (isSyncing) {
+                                    LinearProgressIndicator(
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
                                 }
-                            } else {
-                                when (currentTab) {
+                                if (syncError != null) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.errorContainer,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = syncError,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            TextButton(
+                                                onClick = { viewModel.retrySync() }
+                                            ) {
+                                                Text(copy.t("ព្យាយាមម្តងទៀត", "Retry"))
+                                            }
+                                        }
+                                    }
+                                }
+                                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                                    when (currentTab) {
                                     MainTab.HOME -> DashboardScreen(
                                         workspace = workspace,
                                         flows = flows,
@@ -463,6 +496,7 @@ private fun AuthenticatedStudioApp(
                                         onDeleteBroadcast = { viewModel.deleteBroadcast(it) },
                                         onOpenSettings = { showSettingsSheet = true }
                                     )
+                                    }
                                 }
                             }
                         }

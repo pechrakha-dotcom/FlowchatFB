@@ -108,11 +108,11 @@ data class AutomationFlow(
     val active: Boolean = true,
     val runsCount: Long = 0L,
     val ctrPercent: Long = 0L,
-    val steps: List<Map<String, Any>> = emptyList(),
+    val steps: List<FlowStep> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
-    fun parsedSteps(): List<FlowStep> = steps.map { FlowStep.fromRawMap(it) }
+    fun parsedSteps(): List<FlowStep> = steps
 }
 
 @Keep

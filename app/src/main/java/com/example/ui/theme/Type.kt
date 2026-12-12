@@ -9,29 +9,16 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 
 val SpaceGroteskFamily = FontFamily(
-    Font(R.font.space_grotesk, FontWeight.Normal),
-    Font(R.font.space_grotesk, FontWeight.Medium),
-    Font(R.font.space_grotesk, FontWeight.SemiBold),
-    Font(R.font.space_grotesk, FontWeight.Bold)
+    Font(R.font.space_grotesk, FontWeight.Normal)
 )
 
 val PlusJakartaFamily = FontFamily(
-    Font(R.font.plus_jakarta_sans, FontWeight.Normal),
-    Font(R.font.plus_jakarta_sans, FontWeight.Medium),
-    Font(R.font.plus_jakarta_sans, FontWeight.SemiBold),
-    Font(R.font.plus_jakarta_sans, FontWeight.Bold)
-)
-
-val NotoKhmerFamily = FontFamily(
-    Font(R.font.noto_sans_khmer, FontWeight.Normal),
-    Font(R.font.noto_sans_khmer, FontWeight.Medium),
-    Font(R.font.noto_sans_khmer, FontWeight.SemiBold),
-    Font(R.font.noto_sans_khmer, FontWeight.Bold)
+    Font(R.font.plus_jakarta_sans, FontWeight.Normal)
 )
 
 fun buildFlowChatTypography(useKhmer: Boolean): Typography {
-    val bodyFamily = if (useKhmer) NotoKhmerFamily else PlusJakartaFamily
-    val headingFamily = if (useKhmer) NotoKhmerFamily else SpaceGroteskFamily
+    val bodyFamily = if (useKhmer) FontFamily.SansSerif else PlusJakartaFamily
+    val headingFamily = if (useKhmer) FontFamily.SansSerif else SpaceGroteskFamily
     return Typography(
         displayLarge = TextStyle(
             fontFamily = SpaceGroteskFamily,

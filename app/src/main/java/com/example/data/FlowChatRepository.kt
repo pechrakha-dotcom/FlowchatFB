@@ -45,6 +45,90 @@ class FlowChatRepository(
 
     private fun userDoc(uid: String) = db.collection("users").document(uid)
 
+    // --- SAFE, CRASH-FREE SNAPSHOT MAPPERS ---
+    private fun DocumentSnapshot.toUserWorkspace(): UserWorkspace {
+        val rawChannels = (get("channels") as? List<*>)
+            ?.mapNotNull { it as? String }
+            ?.take(6)
+            ?: listOf(ChannelType.MESSENGER.code, ChannelType.INSTAGRAM.code, ChannelType.TELEGRAM.code)
+        return UserWorkspace(
+            id = id,
+            userId = getString("userId").orEmpty(),
+            displayName = getString("displayName").orEmpty(),
+            workspaceName = getString("workspaceName").orEmpty().ifBlank { "FlowChat Studio" },
+            channels = rawChannels,
+            createdAt = getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
+            updatedAt = getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        )
+    }
+
+    private fun DocumentSnapshot.toAutomationFlow(): AutomationFlow {
+        val rawSteps = (get("steps") as? List<*>)
+            ?.mapNotNull { item -> (item as? Map<*, *>)?.let { FlowStep.fromRawMap(it) } }
+            ?: emptyList()
+        return AutomationFlow(
+            id = id,
+            userId = getString("userId").orEmpty(),
+            name = getString("name").orEmpty(),
+            channel = ChannelType.fromCode(getString("channel")).code,
+            triggerType = TriggerType.fromCode(getString("triggerType")).code,
+            triggerKeyword = getString("triggerKeyword").orEmpty(),
+            active = getBoolean("active") ?: true,
+            runsCount = (get("runsCount") as? Number)?.toLong() ?: 0L,
+            ctrPercent = (get("ctrPercent") as? Number)?.toLong() ?: 0L,
+            steps = rawSteps,
+            createdAt = getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
+            updatedAt = getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        )
+    }
+
+    private fun DocumentSnapshot.toContact(): Contact {
+        val rawTags = (get("tags") as? List<*>)
+            ?.mapNotNull { it as? String }
+            ?.take(10)
+            ?: emptyList()
+        return Contact(
+            id = id,
+            userId = getString("userId").orEmpty(),
+            name = getString("name").orEmpty(),
+            handle = getString("handle").orEmpty(),
+            channel = ChannelType.fromCode(getString("channel")).code,
+            subscribed = getBoolean("subscribed") ?: true,
+            automationPaused = getBoolean("automationPaused") ?: false,
+            conversationStatus = getString("conversationStatus").orEmpty().ifBlank { "OPEN" },
+            tags = rawTags,
+            notes = getString("notes").orEmpty(),
+            lastMessage = getString("lastMessage").orEmpty(),
+            unreadCount = (get("unreadCount") as? Number)?.toLong() ?: 0L,
+            createdAt = getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
+            updatedAt = getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        )
+    }
+
+    private fun DocumentSnapshot.toChatMessage(): ChatMessage = ChatMessage(
+        id = id,
+        userId = getString("userId").orEmpty(),
+        contactId = getString("contactId").orEmpty(),
+        senderType = getString("senderType").orEmpty().ifBlank { "AGENT" },
+        text = getString("text").orEmpty(),
+        flowName = getString("flowName"),
+        createdAt = getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+    )
+
+    private fun DocumentSnapshot.toBroadcastCampaign(): BroadcastCampaign = BroadcastCampaign(
+        id = id,
+        userId = getString("userId").orEmpty(),
+        title = getString("title").orEmpty(),
+        channel = ChannelType.fromCode(getString("channel")).code,
+        targetTag = getString("targetTag").orEmpty(),
+        messageBody = getString("messageBody").orEmpty(),
+        status = getString("status").orEmpty().ifBlank { "DRAFT" },
+        recipientCount = (get("recipientCount") as? Number)?.toLong() ?: 0L,
+        openRatePercent = (get("openRatePercent") as? Number)?.toLong() ?: 0L,
+        createdAt = getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
+        updatedAt = getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+    )
+
     // --- WORKSPACE ---
     fun observeWorkspace(userId: String): Flow<UserWorkspace?> = flow {
         val uid = requireUserId()
@@ -53,12 +137,7 @@ class FlowChatRepository(
         emitAll(
             userDoc(uid).snapshots()
                 .map { snapshot ->
-                    if (snapshot.exists()) {
-                        snapshot.toObject(
-                            UserWorkspace::class.java,
-                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                        )
-                    } else null
+                    if (snapshot.exists()) snapshot.toUserWorkspace() else null
                 }
                 .catch { error ->
                     handleFlowError(error, OperationType.GET, path, uid)
@@ -99,19 +178,34 @@ class FlowChatRepository(
         }
     }
 
-    suspend fun updateWorkspaceChannels(channels: List<String>): Result<Unit> {
+    suspend fun updateWorkspaceChannels(channels: List<String>, fallbackDisplayName: String): Result<Unit> {
         var path = "users/unauthenticated"
         return try {
             val uid = requireUserId()
             val ref = userDoc(uid)
             path = ref.path
             val safeChannels = channels.distinct().take(6)
-            ref.update(
-                mapOf(
-                    "channels" to safeChannels,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val snap = ref.get().await()
+            if (!snap.exists()) {
+                val safeName = fallbackDisplayName.trim().ifBlank { "Creator" }.take(80)
+                ref.set(
+                    mapOf(
+                        "userId" to uid,
+                        "displayName" to safeName,
+                        "workspaceName" to "$safeName Studio".take(80),
+                        "channels" to safeChannels,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                ref.update(
+                    mapOf(
+                        "channels" to safeChannels,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -129,13 +223,31 @@ class FlowChatRepository(
             path = ref.path
             val safeDisplay = displayName.trim().ifBlank { "Creator" }.take(80)
             val safeWorkspace = workspaceName.trim().ifBlank { "FlowChat Studio" }.take(80)
-            ref.update(
-                mapOf(
-                    "displayName" to safeDisplay,
-                    "workspaceName" to safeWorkspace,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val snap = ref.get().await()
+            if (!snap.exists()) {
+                ref.set(
+                    mapOf(
+                        "userId" to uid,
+                        "displayName" to safeDisplay,
+                        "workspaceName" to safeWorkspace,
+                        "channels" to listOf(
+                            ChannelType.MESSENGER.code,
+                            ChannelType.INSTAGRAM.code,
+                            ChannelType.TELEGRAM.code
+                        ),
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                ref.update(
+                    mapOf(
+                        "displayName" to safeDisplay,
+                        "workspaceName" to safeWorkspace,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -153,10 +265,9 @@ class FlowChatRepository(
         emitAll(
             userDoc(uid).collection("flows").snapshots()
                 .map { snapshot ->
-                    snapshot.toObjects(
-                        AutomationFlow::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).sortedByDescending { it.updatedAt ?: it.createdAt ?: Timestamp(0, 0) }
+                    snapshot.documents
+                        .map { it.toAutomationFlow() }
+                        .sortedByDescending { it.updatedAt ?: it.createdAt ?: Timestamp(0, 0) }
                 }
                 .catch { error ->
                     handleFlowError(error, OperationType.LIST, path, uid)
@@ -312,10 +423,9 @@ class FlowChatRepository(
         emitAll(
             userDoc(uid).collection("contacts").snapshots()
                 .map { snapshot ->
-                    snapshot.toObjects(
-                        Contact::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).sortedByDescending { it.updatedAt ?: it.createdAt ?: Timestamp(0, 0) }
+                    snapshot.documents
+                        .map { it.toContact() }
+                        .sortedByDescending { it.updatedAt ?: it.createdAt ?: Timestamp(0, 0) }
                 }
                 .catch { error ->
                     handleFlowError(error, OperationType.LIST, path, uid)
@@ -459,10 +569,9 @@ class FlowChatRepository(
             userDoc(uid).collection("contacts").document(contactId).collection("messages")
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjects(
-                        ChatMessage::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).sortedBy { it.createdAt ?: Timestamp(0, 0) }
+                    snapshot.documents
+                        .map { it.toChatMessage() }
+                        .sortedBy { it.createdAt ?: Timestamp(0, 0) }
                 }
                 .catch { error ->
                     handleFlowError(error, OperationType.LIST, path, uid)
@@ -542,10 +651,9 @@ class FlowChatRepository(
         emitAll(
             userDoc(uid).collection("broadcasts").snapshots()
                 .map { snapshot ->
-                    snapshot.toObjects(
-                        BroadcastCampaign::class.java,
-                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                    ).sortedByDescending { it.updatedAt ?: it.createdAt ?: Timestamp(0, 0) }
+                    snapshot.documents
+                        .map { it.toBroadcastCampaign() }
+                        .sortedByDescending { it.updatedAt ?: it.createdAt ?: Timestamp(0, 0) }
                 }
                 .catch { error ->
                     handleFlowError(error, OperationType.LIST, path, uid)

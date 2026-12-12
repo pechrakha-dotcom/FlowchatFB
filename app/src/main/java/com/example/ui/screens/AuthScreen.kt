@@ -256,6 +256,10 @@ fun AuthScreen(
                             scope = scope,
                             onAuthCancelled = {
                                 isLoading = false
+                                errorMessage = copy.t(
+                                    "ការចូលគណនី Google ត្រូវបានបោះបង់។ សូមចុចម្តងទៀត ហើយជ្រើសរើសគណនី Google របស់អ្នក។",
+                                    "Google Sign-In was cancelled. Tap again and select a Google account to continue."
+                                )
                             }
                         )
                     },

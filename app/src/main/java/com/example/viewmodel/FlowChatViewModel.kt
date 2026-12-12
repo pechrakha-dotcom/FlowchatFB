@@ -68,18 +68,20 @@ class FlowChatViewModel(
     private val _selectedContactId = MutableStateFlow<String?>(null)
     val selectedContactId: StateFlow<String?> = _selectedContactId.asStateFlow()
 
+    private val _retryTick = MutableStateFlow(0)
+
     // --- REAL-TIME FIRESTORE STREAMS WITH TWO-TIER ERROR UNWRAPPING ---
     val workspaceState: StateFlow<UiState<UserWorkspace?>> =
-        repository.observeWorkspace(currentUserId).asUiState("workspace")
+        _retryTick.flatMapLatest { repository.observeWorkspace(currentUserId) }.asUiState("workspace")
 
     val flowsState: StateFlow<UiState<List<AutomationFlow>>> =
-        repository.observeFlows(currentUserId).asUiState("flows")
+        _retryTick.flatMapLatest { repository.observeFlows(currentUserId) }.asUiState("flows")
 
     val contactsState: StateFlow<UiState<List<Contact>>> =
-        repository.observeContacts(currentUserId).asUiState("contacts")
+        _retryTick.flatMapLatest { repository.observeContacts(currentUserId) }.asUiState("contacts")
 
     val broadcastsState: StateFlow<UiState<List<BroadcastCampaign>>> =
-        repository.observeBroadcasts(currentUserId).asUiState("broadcasts")
+        _retryTick.flatMapLatest { repository.observeBroadcasts(currentUserId) }.asUiState("broadcasts")
 
     val activeMessagesState: StateFlow<UiState<List<ChatMessage>>> =
         _selectedContactId.flatMapLatest { contactId ->
@@ -147,6 +149,13 @@ class FlowChatViewModel(
         _snackbarMessage.value = if (_isKhmer.value) km else en
     }
 
+    fun retrySync() {
+        _retryTick.value += 1
+        viewModelScope.launch {
+            repository.ensureWorkspaceInitialized(userDisplayName)
+        }
+    }
+
     // --- WORKSPACE ACTIONS ---
     fun toggleChannelConnection(channel: ChannelType) {
         val current = (workspaceState.value as? UiState.Success)?.data?.channels ?: emptyList()
@@ -156,7 +165,7 @@ class FlowChatViewModel(
             (current + channel.code).distinct().take(6)
         }
         viewModelScope.launch {
-            val result = repository.updateWorkspaceChannels(updated)
+            val result = repository.updateWorkspaceChannels(updated, userDisplayName)
             result.onFailure {
                 notifyUser("មិនអាចកែប្រែបណ្តាញបានទេ៖ ${it.localizedMessage}", "Failed to update channels: ${it.localizedMessage}")
             }

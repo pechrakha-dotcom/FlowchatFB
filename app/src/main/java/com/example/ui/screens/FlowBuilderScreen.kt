@@ -123,7 +123,7 @@ fun FlowBuilderScreen(
             triggerType = triggerType.code,
             triggerKeyword = triggerKeyword,
             active = active,
-            steps = steps.map { it.toFirestoreMap() }
+            steps = steps
         )
     }
 
